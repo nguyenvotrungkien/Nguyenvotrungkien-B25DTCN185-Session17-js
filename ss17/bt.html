@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Quản lý sản phẩm</title>
+<style>
+    body { font-family: Arial; padding: 20px; }
+    input, select, button { margin: 5px; padding: 5px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+    .low-stock { color: red; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h2 id="formTitle">Thêm Sản Phẩm</h2>
+
+<form id="productForm">
+    <input type="text" id="name" placeholder="Tên sản phẩm">
+    <input type="number" id="price" placeholder="Giá">
+    <input type="number" id="quantity" placeholder="Số lượng">
+    <input type="text" id="category" placeholder="Danh mục">
+    <input type="text" id="description" placeholder="Mô tả">
+    <br>
+    <button type="submit" id="submitBtn">Thêm Sản Phẩm</button>
+    <button type="button" id="cancelBtn" style="display:none;">Hủy</button>
+</form>
+
+<hr>
+
+<input type="text" id="search" placeholder="Tìm kiếm...">
+<select id="filterCategory">
+    <option value="all">Tất cả danh mục</option>
+</select>
+
+<button onclick="deleteAll()">Xóa Tất Cả</button>
+
+<h3>Thống kê</h3>
+<p>Tổng sản phẩm: <span id="totalProducts">0</span></p>
+<p>Tổng số lượng: <span id="totalQuantity">0</span></p>
+<p>Tổng giá trị: <span id="totalValue">0</span></p>
+
+<table>
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Tên</th>
+            <th>Giá</th>
+            <th>Số lượng</th>
+            <th>Danh mục</th>
+            <th>Mô tả</th>
+            <th>Hành động</th>
+        </tr>
+    </thead>
+    <tbody id="productTable"></tbody>
+</table>
+
+<script>
+let products = JSON.parse(localStorage.getItem("products")) || [];
+let currentId = parseInt(localStorage.getItem("currentId")) || 1;
+let editId = null;
+
+// ================== UTIL ==================
+function saveData() {
+    localStorage.setItem("products", JSON.stringify(products));
+    localStorage.setItem("currentId", currentId);
+}
+
+function formatCurrency(num) {
+    return num.toLocaleString("vi-VN") + " VNĐ";
+}
+
+// ================== VALIDATION ==================
+function validate(name, price, quantity) {
+    if (!name || price === "" || quantity === "") {
+        alert("Không được để trống!");
+        return false;
+    }
+    if (price < 0) {
+        alert("Giá phải >= 0");
+        return false;
+    }
+    if (quantity < 0) {
+        alert("Số lượng phải >= 0");
+        return false;
+    }
+    return true;
+}
+
+// ================== RENDER ==================
+function render(productsList = products) {
+    const table = document.getElementById("productTable");
+    table.innerHTML = "";
+
+    productsList.forEach(p => {
+        table.innerHTML += `
+        <tr>
+            <td>${p.id}</td>
+            <td>${p.name}</td>
+            <td>${formatCurrency(p.price)}</td>
+            <td class="${p.quantity < 10 ? 'low-stock' : ''}">${p.quantity}</td>
+            <td>${p.category}</td>
+            <td title="${p.description}">
+                ${p.description.length > 20 ? p.description.slice(0,20)+"..." : p.description}
+            </td>
+            <td>
+                <button onclick="editProduct(${p.id})">Sửa</button>
+                <button onclick="deleteProduct(${p.id})">Xóa</button>
+            </td>
+        </tr>`;
+    });
+
+    updateStats();
+    updateCategoryFilter();
+}
+
+// ================== STATS ==================
+function updateStats() {
+    document.getElementById("totalProducts").innerText = products.length;
+
+    let totalQty = products.reduce((sum, p) => sum + p.quantity, 0);
+    let totalValue = products.reduce((sum, p) => sum + p.price * p.quantity, 0);
+
+    document.getElementById("totalQuantity").innerText = totalQty;
+    document.getElementById("totalValue").innerText = formatCurrency(totalValue);
+}
+
+// ================== CATEGORY FILTER ==================
+function updateCategoryFilter() {
+    const select = document.getElementById("filterCategory");
+    let categories = [...new Set(products.map(p => p.category))];
+
+    select.innerHTML = `<option value="all">Tất cả danh mục</option>`;
+    categories.forEach(c => {
+        select.innerHTML += `<option value="${c}">${c}</option>`;
+    });
+}
+
+// ================== ADD / UPDATE ==================
+document.getElementById("productForm").onsubmit = function(e) {
+    e.preventDefault();
+
+    let name = document.getElementById("name").value.trim();
+    let price = Number(document.getElementById("price").value);
+    let quantity = Number(document.getElementById("quantity").value);
+    let category = document.getElementById("category").value.trim();
+    let description = document.getElementById("description").value.trim();
+
+    if (!validate(name, price, quantity)) return;
+
+    if (editId) {
+        let p = products.find(p => p.id === editId);
+        Object.assign(p, { name, price, quantity, category, description });
+        editId = null;
+    } else {
+        products.push({
+            id: currentId++,
+            name, price, quantity, category, description
+        });
+    }
+
+    saveData();
+    render();
+    resetForm();
+};
+
+// ================== EDIT ==================
+function editProduct(id) {
+    let p = products.find(p => p.id === id);
+
+    document.getElementById("name").value = p.name;
+    document.getElementById("price").value = p.price;
+    document.getElementById("quantity").value = p.quantity;
+    document.getElementById("category").value = p.category;
+    document.getElementById("description").value = p.description;
+
+    document.getElementById("formTitle").innerText = "Chỉnh Sửa Sản Phẩm";
+    document.getElementById("submitBtn").innerText = "Cập Nhật";
+    document.getElementById("cancelBtn").style.display = "inline";
+
+    editId = id;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ================== CANCEL ==================
+document.getElementById("cancelBtn").onclick = resetForm;
+
+function resetForm() {
+    document.getElementById("productForm").reset();
+    document.getElementById("formTitle").innerText = "Thêm Sản Phẩm";
+    document.getElementById("submitBtn").innerText = "Thêm Sản Phẩm";
+    document.getElementById("cancelBtn").style.display = "none";
+    editId = null;
+}
+
+// ================== DELETE ==================
+function deleteProduct(id) {
+    let p = products.find(p => p.id === id);
+
+    if (confirm(`Xóa sản phẩm "${p.name}"?`)) {
+        products = products.filter(p => p.id !== id);
+        saveData();
+        render();
+
+        if (editId === id) resetForm();
+    }
+}
+
+// ================== DELETE ALL ==================
+function deleteAll() {
+    if (confirm("⚠️ XÓA TẤT CẢ DỮ LIỆU?")) {
+        products = [];
+        currentId = 1;
+        localStorage.removeItem("products");
+        localStorage.removeItem("currentId");
+        render();
+    }
+}
+
+// ================== SEARCH ==================
+document.getElementById("search").oninput = filterData;
+document.getElementById("filterCategory").onchange = filterData;
+
+function filterData() {
+    let keyword = document.getElementById("search").value.toLowerCase();
+    let category = document.getElementById("filterCategory").value;
+
+    let filtered = products.filter(p => {
+        let matchKeyword =
+            p.name.toLowerCase().includes(keyword) ||
+            p.description.toLowerCase().includes(keyword);
+
+        let matchCategory = category === "all" || p.category === category;
+
+        return matchKeyword && matchCategory;
+    });
+
+    render(filtered);
+}
+
+// ================== INIT ==================
+render();
+</script>
+
+</body>
+</html>
